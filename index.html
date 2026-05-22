@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>Taxa Triage</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f0f0f0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card {
+      background: white;
+      border-radius: 14px;
+      padding: 36px 44px;
+      text-align: center;
+      max-width: 420px;
+      width: 90%;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.10);
+    }
+    .icon {
+      font-size: 42px;
+      margin-bottom: 16px;
+      display: block;
+      transition: all 0.3s;
+    }
+    h2 {
+      font-size: 20px;
+      font-weight: 700;
+      color: #111;
+      margin-bottom: 8px;
+    }
+    .sub {
+      font-size: 14px;
+      color: #888;
+      line-height: 1.5;
+    }
+    .cmd {
+      display: inline-block;
+      margin-top: 16px;
+      font-family: 'SF Mono', Menlo, monospace;
+      font-size: 12px;
+      color: #4f46e5;
+      background: #f0f0ff;
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+    .fallback {
+      margin-top: 20px;
+    }
+    textarea {
+      width: 100%;
+      font-family: 'SF Mono', Menlo, monospace;
+      font-size: 11px;
+      padding: 10px;
+      border: 1.5px solid #e0e0f0;
+      border-radius: 8px;
+      resize: none;
+      color: #333;
+      line-height: 1.5;
+      cursor: pointer;
+    }
+    .close-note {
+      font-size: 11px;
+      color: #ccc;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+<div class="card">
+  <span class="icon" id="icon">⏳</span>
+  <h2 id="title">Copying to clipboard…</h2>
+  <p class="sub" id="msg">Just a moment.</p>
+  <div id="cmd-display"></div>
+  <div id="fallback-area"></div>
+  <p class="close-note">You can close this tab.</p>
+</div>
+
+<script>
+(function() {
+  var params = new URLSearchParams(window.location.search);
+  var d = params.get('d') || '';
+
+  // Fallback: yesterday in YYYY-MM-DD
+  if (!d) {
+    var yesterday = new Date(Date.now() - 86400000);
+    d = yesterday.toISOString().slice(0, 10);
+  }
+
+  // Proposal counts: p=co-pe-ho e.g. "4-3-3"
+  var pStr = params.get('p') || '';
+  var proposalLine = '';
+  if (pStr) {
+    var parts = pStr.split('-');
+    var co = parts[0] || '?', pe = parts[1] || '?', ho = parts[2] || '?';
+    var total = (parseInt(co) || 0) + (parseInt(pe) || 0) + (parseInt(ho) || 0);
+    proposalLine = 'Brief: daily/' + d + '_brief.md · ' + total + ' proposals (Company ' + co + ', Personal ' + pe + ', Hold ' + ho + ')';
+  } else {
+    proposalLine = 'Brief: daily/' + d + '_brief.md';
+  }
+
+  // Leads: leads=Lead+one|Lead+two (URL-encoded, pipe-separated)
+  var leadsRaw = params.get('leads') || '';
+  var leadsSection = '';
+  if (leadsRaw) {
+    var leads = leadsRaw.split('|').map(function(l) {
+      return '  ' + decodeURIComponent(l.replace(/\+/g, ' '));
+    });
+    leadsSection = '\nOpen leads:\n' + leads.join('\n');
+  }
+
+  var prompt = '/daily-brief-triage --date ' + d + '\n\n' + proposalLine + leadsSection;
+
+  document.getElementById('cmd-display').innerHTML =
+    '<div class="cmd">/daily-brief-triage --date ' + d + '</div>';
+
+  function onSuccess() {
+    document.getElementById('icon').textContent = '✓';
+    document.getElementById('title').textContent = 'Copied to clipboard';
+    document.getElementById('msg').textContent = 'Open a new Claude session and paste.';
+  }
+
+  function onFail() {
+    document.getElementById('icon').textContent = '📋';
+    document.getElementById('title').textContent = 'Click to copy';
+    document.getElementById('msg').textContent = 'Click the box below, then ⌘C.';
+    var ta = document.createElement('textarea');
+    ta.rows = 5;
+    ta.value = prompt;
+    ta.addEventListener('click', function() { this.select(); });
+    var wrap = document.getElementById('fallback-area');
+    wrap.className = 'fallback';
+    wrap.appendChild(ta);
+    // Try auto-select + execCommand after a tick
+    setTimeout(function() {
+      ta.select();
+      try {
+        var ok = document.execCommand('copy');
+        if (ok) { onSuccess(); wrap.innerHTML = ''; }
+      } catch(e) {}
+    }, 50);
+  }
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(prompt).then(onSuccess).catch(onFail);
+  } else {
+    onFail();
+  }
+})();
+</script>
+</body>
+</html>
